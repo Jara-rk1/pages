@@ -227,6 +227,13 @@ SEED_GAMES = [
         # max_score = oracle ceiling (model.oracle(1000).maxScore: perfect instant play, x1.08, to 500).
         214000, 18,
     ),
+    (
+        "top-5-draft", "2026 Wrapped: Top 5 Draft",
+        "Rip three packs of the newsletter's 2026: the issues, the games and the events. "
+        "Put each moment on your 2026 timeline before the beat runs out, or pass, not knowing what is left.",
+        # max_score = model.oracle().maxScore: 200 per row in order x 5 rows x 3 packs, exact (hindsight places five in order every pack).
+        3000, 19,
+    ),
 ]
 
 # One edition per month, each featuring a different game.
@@ -242,7 +249,7 @@ SEED_EDITIONS = [
     ("2026-10", "October 2026 Newsletter",    "field-goal",           0, "2026-10-31"),
     ("2026-11", "November 2026 Newsletter",   "ghosts-on-mute",       0, "2026-11-30"),
     ("2026-12", "December 2026 Newsletter",   "gate-change",          0, "2026-12-31"),
-    ("2027-01", "January 2027 Newsletter",    "pipeline-plumber",     0, "2027-01-31"),
+    ("2027-01", "January 2027 Newsletter",    "top-5-draft",          0, "2027-01-31"),
     ("2027-02", "February 2027 Newsletter",   "kpi-catcher",          0, "2027-02-28"),
     ("2027-03", "March 2027 Newsletter",      "strategy-snake",       0, "2027-03-31"),
     # slide-deck-stacker displaced from 2026-09 by the September cinema
@@ -264,6 +271,9 @@ SEED_EDITIONS = [
     # risk-radar displaced from 2026-12 by the Travel Edition game
     # (gate-change), onto a genuinely new slot in the same change.
     ("2027-09", "September 2027 Newsletter",  "risk-radar",           0, "2027-09-30"),
+    # pipeline-plumber displaced from 2027-01 by the December "2026 Wrapped"
+    # edition (top-5-draft), onto a genuinely new slot in the same change.
+    ("2027-10", "October 2027 Newsletter",    "pipeline-plumber",     0, "2027-10-31"),
 ]
 
 

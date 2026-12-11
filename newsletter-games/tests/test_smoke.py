@@ -237,6 +237,41 @@ class TestNewsletterGamesSmoke(unittest.TestCase):
         self.assertIn("'gate-change': '\\u2708\\uFE0F'", hub)
         self.assertIn("id: 'gate-change'", hub)
 
+    def test_top_5_draft_game_present(self):
+        """2026 Wrapped 'Top 5 Draft' files exist, plus the vendored GSAP, the Archivo subset and the audio kit it borrows."""
+        game_dir = os.path.join(PROJECT_DIR, "games", "top-5-draft")
+        for fname in ("index.html", "model.js", "art.js", "game.js"):
+            path = os.path.join(game_dir, fname)
+            self.assertTrue(os.path.isfile(path), f"Expected top-5-draft file missing: {fname}")
+            self.assertGreater(os.path.getsize(path), 0, f"{fname} should not be empty")
+        with open(os.path.join(game_dir, "index.html"), encoding="utf-8") as fh:
+            shell = fh.read()
+        self.assertIn('src="../penalty-pressure/audio.js"', shell)
+        # the ported card flip, pack tear and deck pile keep their originals and LICENSE beside the cite
+        for rel in ("assets/fonts/Archivo-subset.woff2", "assets/vendor/gsap@3.15.0/gsap.min.js",
+                    "assets/vendor/gsap@3.15.0/SplitText.min.js",
+                    "assets/vendor/3dtransforms@6f4c7fb/LICENSE-desandro.mit-license.org.html",
+                    "assets/vendor/cardpacksim@cb0d392/LICENSE",
+                    "assets/vendor/deck-of-cards@54f2c47/LICENSE"):
+            self.assertTrue(os.path.isfile(os.path.join(PROJECT_DIR, rel)), rel)
+            self.assertIn("../../" + rel, shell)
+        self.assertTrue(os.path.isfile(os.path.join(PROJECT_DIR, "assets", "fonts", "Archivo-OFL.txt")))
+
+    def test_top_5_draft_seeded_and_rotation(self):
+        """top-5-draft takes 2027-01; the displaced pipeline-plumber lands a slot in the same change."""
+        with open(os.path.join(PROJECT_DIR, "init_db.py"), encoding="utf-8") as fh:
+            seed = fh.read()
+        self.assertIn('"top-5-draft", "2026 Wrapped: Top 5 Draft"', seed)
+        self.assertIn('"top-5-draft",          0, "2027-01-31"', seed)
+        self.assertIn('"pipeline-plumber",     0, "2027-10-31"', seed)
+
+    def test_top_5_draft_registered_in_hub(self):
+        """The hub needs both an icon and a static-mode entry or the tile is invisible."""
+        with open(os.path.join(PROJECT_DIR, "assets", "hub.js"), encoding="utf-8") as fh:
+            hub = fh.read()
+        self.assertIn("'top-5-draft': '\\u{1F381}'", hub)
+        self.assertIn("id: 'top-5-draft'", hub)
+
 
 if __name__ == "__main__":
     unittest.main()

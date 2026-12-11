@@ -53,6 +53,7 @@ CANVAS_GAMES = [
     ("field-goal",          400, 700, 640),
     ("ghosts-on-mute",      400, 700, 640),
     ("gate-change",         400, 700, 640),
+    ("top-5-draft",         400, 760, 640),
 ]
 DOM_GAMES = [
     "deal-spell",

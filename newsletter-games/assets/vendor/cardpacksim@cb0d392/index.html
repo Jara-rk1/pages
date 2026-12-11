@@ -1,0 +1,1139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+    <title>TCG Pack Opening Simulator</title>
+
+    <!-- All assets are local: the app must render and run with no network access,
+         and remote script in this renderer would be running with preload privileges.
+         Regenerate tailwind.css with: npm run build:css -->
+    <link rel="stylesheet" href="src/vendor/inter.css">
+    <link rel="stylesheet" href="src/css/styles.css">
+
+    <!-- Tailwind MUST load last. styles.css defines .card-face as
+         `position:absolute; width:100%; height:100%` for the pack-opening flip, and the
+         collection grid reuses that class, relying on Tailwind utilities (relative, h-40)
+         to override it. The old play-CDN script injected its <style> at the end of <head>,
+         so Tailwind always won the cascade; loading it as a <link> first silently inverted
+         that and collapsed every collection card. -->
+    <link rel="stylesheet" href="src/vendor/tailwind.css">
+    <script src="src/vendor/chart.umd.min.js"></script>
+    <script src="src/vendor/chartjs-adapter-date-fns.bundle.min.js"></script>
+</head>
+<body class="antialiased">
+    
+    <!-- Pack Opening Modal -->
+    <div id="pack-opening-modal">
+        <div class="pack-art-container">
+            <div class="pack-art pack-art-back">
+                <span>OPENED</span>
+            </div>
+            <div class="pack-art pack-art-front" id="pack-art-tearable">
+                <span id="pack-art-set-name">Set Name</span>
+            </div>
+            <div class="pack-art pack-art-tear-off" id="pack-art-tear-off">
+                 <span id="pack-art-set-name-torn"></span>
+            </div>
+            <div class="pack-opening-text">Click and Drag to Tear</div>
+        </div>
+    </div>
+
+    <div class="container mx-auto p-4 md:p-8" style="background-color: var(--bg-primary); color: var(--text-primary);">
+        <header class="text-center mb-8">
+            <h1 class="title text-4xl md:text-5xl font-bold tracking-tight">TCG Pack Simulator</h1>
+            <p class="mt-2" style="color: var(--text-muted);">Open virtual packs and trade your way to fortune!</p>
+            
+            <!-- Player Stats Bar -->
+            <div id="player-stats-bar" class="rounded-lg p-4 mt-4 flex flex-wrap justify-center items-center gap-4 text-sm" style="background-color: var(--bg-secondary);">
+                <button id="profile-btn" class="flex items-center gap-2 px-3 py-2 rounded-lg transition-colors" style="background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary)); color: var(--text-primary);">
+                    <span class="text-white hidden">👤</span>
+                    <span class="text-white font-medium">Profile</span>
+                </button>
+                <div class="flex items-center gap-2">
+                    <span class="text-green-400">💰</span>
+                    <span>Cash: $<span id="player-wallet">50.00</span></span>
+                </div>
+                <div class="flex items-center gap-2 hidden">
+                    <span class="text-blue-400">📊</span>
+                    <span>Net Worth: $<span id="player-networth">50.00</span></span>
+                </div>
+                <div class="flex items-center gap-2 hidden">
+                    <span class="text-yellow-400">🏆</span>
+                    <span id="player-title">Rookie Trader</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <span class="text-purple-400">📈</span>
+                    <span>P&L: $<span id="player-profit">0.00</span></span>
+                </div>
+            </div>
+        </header>
+
+        <main>
+            <!-- Tab Navigation -->
+            <div class="mb-8">
+                <div class="flex justify-center">
+                    <nav class="rounded-lg p-1 flex gap-1" style="background-color: var(--bg-secondary);">
+                        <button id="packs-tab" class="tab-btn bg-transparent px-6 py-3 rounded-md font-medium transition-colors">
+                            📦 Packs & Opening
+                        </button>
+                        <button id="collection-tab" class="tab-btn bg-transparent px-6 py-3 rounded-md font-medium transition-colors">
+                            🗂️ My Collection
+                        </button>
+                        <button id="market-tab" class="tab-btn bg-transparent px-6 py-3 rounded-md font-medium transition-colors">
+                            📈 Trading Market
+                        </button>
+                        <button id="creator-tab" class="tab-btn bg-transparent px-6 py-3 rounded-md font-medium transition-colors">
+                            🛠️ Set Creator
+                        </button>
+                    </nav>
+                </div>
+            </div>
+
+            <!-- Packs & Opening Tab -->
+            <div id="packs-content" class="tab-content">
+                <!-- Set Selection and Pack Buying -->
+                <section id="pack-selection" class="rounded-2xl p-6 mb-8 shadow-lg" style="background-color: var(--bg-secondary);">
+                    <!-- Weekly Set Notification -->
+                    <div id="weekly-set-notification" class="rounded-lg p-4 mb-4 text-center" style="background: linear-gradient(135deg, var(--accent-primary), var(--accent-secondary));">
+                        <div class="text-xs mt-1" style="color: var(--text-primary); opacity: 0.8;">
+                            New set in: <span id="weekly-countdown">Loading...</span>
+                        </div>
+                    </div>
+                    <h2 class="text-2xl font-semibold mb-4 text-center">Buy Packs</h2>
+                    <div class="flex flex-wrap justify-center items-center gap-4">
+                        <select id="set-selector" class="text-sm rounded-lg block p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                            <!-- Options will be populated by JS -->
+                        </select>
+                        <button id="buy-pack-btn" class="font-bold py-2 px-4 rounded-lg transition-colors" style="background-color: var(--accent-tertiary); color: var(--text-primary);">Buy 1 Pack</button>
+                        <button id="buy-box-btn" class="font-bold py-2 px-4 rounded-lg transition-colors" style="background-color: var(--success); color: var(--text-primary);">Buy Booster Box</button>
+                    </div>
+                    <div id="unopened-packs-container" class="mt-6 text-center">
+                        <h3 class="text-xl font-semibold mb-2">Your Packs</h3>
+                        <div id="unopened-packs-display" class="flex flex-wrap justify-center gap-4 p-4 rounded-lg min-h-[150px]" style="background-color: var(--bg-primary); opacity: 0.8;">
+                            <!-- Unopened packs will be displayed here -->
+                        </div>
+                    </div>
+                </section>
+
+                <!-- Opened Pack Display -->
+                <section id="opened-pack-container" class="rounded-2xl p-6 mb-8 shadow-lg min-h-[300px]" style="background-color: var(--bg-secondary);">
+                     <h2 class="text-2xl font-semibold mb-4 text-center">Opened Pack</h2>
+                     <div id="opened-pack-display" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 xl:grid-cols-7 gap-4 rounded-lg p-4 min-h-[300px]" style="background-color: var(--bg-primary); opacity: 0.8;">
+                        <!-- Cards from the opened pack will be displayed here -->
+                     </div>
+                </section>
+            </div>
+
+            <!-- Collection Tab -->
+            <div id="collection-content" class="tab-content hidden">
+                <section id="collection-container" class="rounded-2xl p-6 shadow-lg" style="background-color: var(--bg-secondary);">
+                    <div class="flex flex-col md:flex-row justify-between items-center mb-4">
+                        <h2 class="text-2xl font-semibold">My Collection</h2>
+                        <div class="flex items-center gap-4 mt-4 md:mt-0">
+                            <label for="collection-set-selector" class="text-sm">View Set:</label>
+                            <select id="collection-set-selector" class="text-sm rounded-lg block p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                                <!-- Options will be populated by JS -->
+                            </select>
+                             <div id="collection-progress" class="text-sm"></div>
+                        </div>
+                    </div>
+                    
+                    <!-- Collection Controls -->
+                    <div class="mb-4 flex flex-wrap gap-2">
+                        <input type="text" id="collection-search" placeholder="Search cards..." 
+                               class="text-sm rounded-lg px-3 py-2 flex-1 min-w-[200px]" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                        <select id="collection-sort" class="text-sm rounded-lg px-3 py-2" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                            <option value="rarity-asc">Rarity (Common First)</option>
+                            <option value="rarity-desc">Rarity (Rare First)</option>
+                            <option value="name-asc">Name (A-Z)</option>
+                            <option value="name-desc">Name (Z-A)</option>
+                            <option value="count-desc">Most Owned</option>
+                            <option value="count-asc">Least Owned</option>
+                            <option value="value-desc">Highest Value</option>
+                            <option value="value-asc">Lowest Value</option>
+                        </select>
+                        <select id="collection-filter" class="text-sm rounded-lg px-3 py-2" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                            <option value="all">All Cards</option>
+                            <option value="owned">Owned Only</option>
+                            <option value="missing">Missing Only</option>
+                            <option value="common">Commons Only</option>
+                            <option value="uncommon">Uncommons Only</option>
+                            <option value="rare">Rares Only</option>
+                            <option value="mythic">Mythics Only</option>
+                            <option value="foil">Has Foils</option>
+                            <option value="locked">Locked Cards</option>
+                        </select>
+                        <button id="collection-lock-settings" class="text-sm rounded-lg px-3 py-2 bg-yellow-600 hover:bg-yellow-700 text-white font-medium">🔒 Lock Settings</button>
+                    </div>
+                    <div id="collection-display"
+                        class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-8 gap-4 max-h-[600px] overflow-y-auto p-4 rounded-lg"
+                        style="background-color: var(--bg-primary); opacity: 0.8;">
+                        <!-- User's collection will be displayed here -->
+                    </div>
+                    </section>
+                    </div>
+
+            <!-- Trading Market Tab -->
+            <div id="market-content" class="tab-content hidden">
+                <section id="market-container" class="rounded-2xl p-6 shadow-lg" style="background-color: var(--bg-secondary);">
+                    <div class="flex flex-col lg:flex-row gap-6">
+                        <!-- Portfolio View -->
+                        <div class="flex-1">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-xl font-semibold">My Portfolio</h3>
+<!--                                 <div class="text-sm text-gray-400 flex flex-col text-right">
+                                    <div>Cash: $<span id="portfolio-cash">0.00</span></div>
+                                    <div>Portfolio: $<span id="portfolio-value">0.00</span></div>
+                                    <div class="font-semibold">Net Worth: $<span id="portfolio-networth">0.00</span></div>
+                                </div> -->
+                            </div>
+                            
+                            <!-- Portfolio Controls -->
+                            <div class="mb-4 flex flex-wrap gap-2">
+                                <input type="text" id="portfolio-search" placeholder="Search cards..." 
+                                       class="text-sm rounded-lg px-3 py-2 flex-1 min-w-[200px]" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                                <select id="portfolio-sort" class="text-sm rounded-lg px-3 py-2" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                                    <option value="value-desc">Value (High to Low)</option>
+                                    <option value="value-asc">Value (Low to High)</option>
+                                    <option value="name-asc">Name (A-Z)</option>
+                                    <option value="name-desc">Name (Z-A)</option>
+                                    <option value="rarity-desc">Rarity (Rare First)</option>
+                                    <option value="change-desc">Biggest Gainers</option>
+                                    <option value="change-asc">Biggest Losers</option>
+                                </select>
+                                <select id="portfolio-filter" class="text-sm rounded-lg px-3 py-2" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                                    <option value="all">All Cards</option>
+                                    <option value="common">Commons Only</option>
+                                    <option value="uncommon">Uncommons Only</option>
+                                    <option value="rare">Rares Only</option>
+                                    <option value="mythic">Mythics Only</option>
+                                    <option value="foil">Foils Only</option>
+                                    <option value="rising">Rising Prices</option>
+                                    <option value="falling">Falling Prices</option>
+                                </select>
+                                <button id="hide-locked-toggle" class="text-sm rounded-lg px-3 py-2 transition-colors font-medium" 
+                                        style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary); width: 120px;" 
+                                        title="Hide cards that are completely locked and cannot be sold">
+                                    Hide Locked
+                                </button>
+                                <button id="sell-all-btn"
+                            class="bg-red-600 hover:bg-red-700 text-white font-bold px-6 py-3 rounded-lg text-lg transition-colors"
+                            style="background-color: #dc2626 !important; box-shadow: 0 4px 8px rgba(220, 38, 38, 0.3);">
+                            ☢️ SELL ALL ☢️
+                        </button>
+                            </div>
+                            
+                            <div id="portfolio-display" class="flex-1 max-h-[465px] overflow-y-auto bg-gray-900/50 rounded-lg p-4">
+                                <!-- Portfolio cards will be displayed here -->
+                            </div>
+                        </div>
+                        
+                        <!-- Market Info -->
+                        <div class="flex-1 flex flex-col">
+                            <h3 class="text-xl font-semibold mb-4">Market Trends</h3>
+                            <div id="market-summary" class="bg-gray-900/50 rounded-lg p-4 mb-4">
+                                <!-- Market summary will be displayed here -->
+                            </div>
+                            <div id="hot-cards" class="bg-gray-900/50 rounded-lg p-4 flex-1 overflow-y-auto">
+                                <h4 class="font-semibold mb-2">🔥 Hot Cards</h4>
+                                <div id="hot-cards-list">
+                                    <!-- Hot cards will be displayed here -->
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Enhanced Trading Market Section -->
+                    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mt-6">
+                        <!-- Card Marketplace -->
+                        <div class="bg-gray-900/50 rounded-lg p-4">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-xl font-semibold">🛒 Card Marketplace</h3>
+                                <div class="flex gap-2">
+                                    <select id="market-set-filter" class="bg-gray-800 border border-gray-600 rounded px-3 py-1 text-sm">
+                                        <option value="">All Sets</option>
+                                    </select>
+                                    <select id="market-rarity-filter" class="bg-gray-800 border border-gray-600 rounded px-3 py-1 text-sm">
+                                        <option value="">All Rarities</option>
+                                        <option value="common">Common</option>
+                                        <option value="uncommon">Uncommon</option>
+                                        <option value="rare">Rare</option>
+                                        <option value="mythic">Mythic</option>
+                                    </select>
+                                </div>
+                            </div>
+                            
+                            <div class="mb-4">
+                                <input type="text" id="market-search" placeholder="Search cards..." 
+                                       class="w-full bg-gray-800 border border-gray-600 rounded px-3 py-2 text-sm">
+                            </div>
+                            
+                            <div id="market-listings" class="max-h-[450px] overflow-y-auto space-y-2">
+                                <!-- Market listings will appear here -->
+                            </div>
+                        </div>
+                        
+                        <!-- Card Details & Purchase -->
+                        <div class="bg-gray-900/50 rounded-lg p-4 flex flex-col h-[605px]">
+                            <h3 class="text-xl font-semibold mb-4">📋 Card Details</h3>
+                            <div id="card-details-panel" class="flex-1 flex flex-col">
+                                <div class="text-center text-gray-400 py-8">
+                                    Select a card from the marketplace to view details and purchase options
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Wishlist Section -->
+                    <div class="mt-6 bg-gray-900/50 rounded-lg p-4">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-semibold">⭐ My Wishlist</h3>
+                            <button id="add-to-wishlist-btn" class="bg-blue-600 hover:bg-blue-700 px-3 py-1 rounded text-sm">
+                                + Add Card
+                            </button>
+                        </div>
+                        
+                        <div id="wishlist-display" class="max-h-64 overflow-y-auto">
+                            <!-- Wishlist items will appear here -->
+                        </div>
+                    </div>
+                    
+                    <!-- My Active Listings Section -->
+                    <div class="mt-6 bg-gray-900/50 rounded-lg p-4">
+                        <div class="flex justify-between items-center mb-4">
+                            <h3 class="text-xl font-semibold">📋 My Active Listings</h3>
+                            <div class="text-sm text-gray-400" id="listings-count">
+                                0 active listings
+                            </div>
+                        </div>
+                        
+                        <div id="player-listings-display" class="max-h-64 overflow-y-auto">
+                            <div class="text-center text-gray-400 py-4">
+                                No active listings. Create a listing from your portfolio to start selling!
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <!-- Market Activity Feed -->
+                    <div class="mt-6 bg-gray-900/50 rounded-lg p-4">
+                        <h3 class="text-xl font-semibold mb-4">📈 Recent Market Activity</h3>
+                        <div id="market-activity-feed" class="max-h-48 overflow-y-auto space-y-1 text-sm">
+                            <!-- Market activity will appear here -->
+                        </div>
+                    </div>
+                </section>
+            </div>
+            <!-- Set Creator Tab -->
+            <div id="creator-content" class="tab-content hidden">
+                <div class="creator-layout">
+
+                    <!-- Left rail: the author's sets -->
+                    <aside class="creator-rail rounded-2xl p-4" style="background-color: var(--bg-secondary);">
+                        <div class="flex items-center justify-between mb-3">
+                            <h3 class="text-lg font-semibold">My Sets</h3>
+                            <button id="creator-new-btn" data-action="creator-new"
+                                    class="px-3 py-1 rounded-md bg-purple-600 hover:bg-purple-700 text-white text-sm font-medium transition-colors">
+                                + New Set
+                            </button>
+                        </div>
+                        <div id="creator-set-rows" class="space-y-2"></div>
+                        <p id="creator-rail-empty" class="text-sm mt-3" style="color: var(--text-secondary);">
+                            You haven't made any sets yet. A set needs at least 10 commons, 8 uncommons,
+                            6 rares and 3 mythics before it can be published.
+                        </p>
+                    </aside>
+
+                    <!-- Right pane: the editor -->
+                    <section id="creator-placeholder" class="creator-editor rounded-2xl p-8 text-center"
+                             style="background-color: var(--bg-secondary); color: var(--text-secondary);">
+                        <p class="text-lg mb-2">Nothing open</p>
+                        <p class="text-sm">Pick one of your sets, or create a new one, to start editing.</p>
+                    </section>
+
+                    <section id="creator-editor" class="creator-editor rounded-2xl p-6 hidden"
+                             style="background-color: var(--bg-secondary);">
+
+                        <div id="creator-quarantine-banner" class="creator-banner hidden"></div>
+
+                        <!-- Identity -->
+                        <div class="flex flex-wrap items-end gap-4 mb-5">
+                            <div class="flex-1" style="min-width: 220px;">
+                                <label for="creator-name" class="block text-sm font-medium mb-1">Set name</label>
+                                <input type="text" id="creator-name" maxlength="48" autocomplete="off"
+                                       class="w-full px-3 py-2 rounded-lg creator-input">
+                            </div>
+                            <div class="text-right">
+                                <span id="creator-status-pill" class="creator-pill">draft</span>
+                                <div id="creator-card-count" class="text-xs mt-1" style="color: var(--text-secondary);"></div>
+                            </div>
+                        </div>
+
+                        <!-- Pack rules -->
+                        <h4 class="text-sm font-semibold uppercase tracking-wide mb-2" style="color: var(--text-secondary);">
+                            What's in a pack
+                        </h4>
+                        <div class="creator-rules mb-3">
+                            <label class="creator-field">
+                                <span>Commons</span>
+                                <input type="number" id="cc-common" min="3" max="10" step="1" class="creator-input">
+                            </label>
+                            <label class="creator-field">
+                                <span>Uncommons</span>
+                                <input type="number" id="cc-uncommon" min="1" max="5" step="1" class="creator-input">
+                            </label>
+                            <label class="creator-field">
+                                <span>Rare slots</span>
+                                <input type="number" id="cc-rare" min="1" max="2" step="1" class="creator-input">
+                            </label>
+                            <label class="creator-field">
+                                <span>Mythic: 1 in</span>
+                                <input type="number" id="cc-mythic-one-in" min="4" max="50" step="1" class="creator-input">
+                            </label>
+                            <label class="creator-field">
+                                <span>Foil: 1 in</span>
+                                <input type="number" id="cc-foil-one-in" min="3" max="50" step="1" class="creator-input">
+                            </label>
+                            <label class="creator-field">
+                                <span>Packs per box</span>
+                                <input type="number" id="cc-box-size" min="12" max="36" step="1" class="creator-input">
+                            </label>
+                        </div>
+                        <div id="creator-economy" class="creator-economy mb-5"></div>
+
+                        <!-- Card lists -->
+                        <h4 class="text-sm font-semibold uppercase tracking-wide mb-2" style="color: var(--text-secondary);">
+                            Cards &mdash; one name per line
+                        </h4>
+                        <div id="creator-cards" class="creator-columns mb-5">
+                            <div class="creator-rarity-col" data-rarity="common">
+                                <div class="creator-col-head"><span class="rarity-dot rarity-common"></span> Common
+                                    <span class="creator-col-count" id="creator-count-common">0</span></div>
+                                <textarea id="creator-list-common" class="creator-card-list" spellcheck="false"
+                                          data-rarity="common" placeholder="Goblin Grunt&#10;Forest Sprite&#10;..."></textarea>
+                            </div>
+                            <div class="creator-rarity-col" data-rarity="uncommon">
+                                <div class="creator-col-head"><span class="rarity-dot rarity-uncommon"></span> Uncommon
+                                    <span class="creator-col-count" id="creator-count-uncommon">0</span></div>
+                                <textarea id="creator-list-uncommon" class="creator-card-list" spellcheck="false"
+                                          data-rarity="uncommon" placeholder="One name per line"></textarea>
+                            </div>
+                            <div class="creator-rarity-col" data-rarity="rare">
+                                <div class="creator-col-head"><span class="rarity-dot rarity-rare"></span> Rare
+                                    <span class="creator-col-count" id="creator-count-rare">0</span></div>
+                                <textarea id="creator-list-rare" class="creator-card-list" spellcheck="false"
+                                          data-rarity="rare" placeholder="One name per line"></textarea>
+                            </div>
+                            <div class="creator-rarity-col" data-rarity="mythic">
+                                <div class="creator-col-head"><span class="rarity-dot rarity-mythic"></span> Mythic
+                                    <span class="creator-col-count" id="creator-count-mythic">0</span></div>
+                                <textarea id="creator-list-mythic" class="creator-card-list" spellcheck="false"
+                                          data-rarity="mythic" placeholder="One name per line"></textarea>
+                            </div>
+                        </div>
+
+                        <!-- Live preview -->
+                        <h4 class="text-sm font-semibold uppercase tracking-wide mb-2" style="color: var(--text-secondary);">
+                            Preview
+                        </h4>
+                        <div id="creator-preview" class="creator-preview mb-5"></div>
+
+                        <!-- Problems -->
+                        <div id="creator-errors" class="mb-5"></div>
+
+                        <!-- Actions -->
+                        <div class="flex flex-wrap gap-3">
+                            <button id="creator-save-btn" class="px-4 py-2 rounded-lg bg-blue-600 hover:bg-blue-700 text-white font-medium transition-colors">
+                                Save Draft
+                            </button>
+                            <button id="creator-publish-btn" class="px-4 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium transition-colors">
+                                Publish
+                            </button>
+                            <button id="creator-unpublish-btn" class="px-4 py-2 rounded-lg bg-yellow-600 hover:bg-yellow-700 text-white font-medium transition-colors hidden">
+                                Unpublish
+                            </button>
+                            <button id="creator-delete-btn" class="px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white font-medium transition-colors ml-auto">
+                                Delete Set
+                            </button>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </main>
+    </div>
+
+    <!-- Set Creator: destructive-action confirmation -->
+    <div id="creator-confirm-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="rounded-lg p-6 w-full max-w-lg mx-4" style="background-color: var(--bg-secondary); color: var(--text-primary);">
+            <h3 id="creator-confirm-title" class="text-lg font-semibold mb-3"></h3>
+            <div id="creator-confirm-body" class="text-sm space-y-2 mb-4"></div>
+            <div id="creator-confirm-typed" class="mb-4 hidden">
+                <label for="creator-confirm-input" class="block text-sm font-medium mb-1">
+                    Type the set's name to confirm:
+                </label>
+                <input type="text" id="creator-confirm-input" autocomplete="off"
+                       class="w-full px-3 py-2 rounded-lg creator-input">
+            </div>
+            <div class="flex gap-3">
+                <button id="creator-confirm-cancel" class="flex-1 px-4 py-2 rounded-lg bg-gray-600 hover:bg-gray-700 transition-colors" style="color: var(--text-primary);">
+                    Cancel
+                </button>
+                <button id="creator-confirm-ok" class="flex-1 px-4 py-2 rounded-lg bg-red-700 hover:bg-red-800 text-white font-medium transition-colors">
+                    Confirm
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Add to Wishlist Modal -->
+    <div id="wishlist-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-6 w-full max-w-md mx-4">
+            <div class="flex justify-between items-center mb-4">
+                <h3 class="text-lg font-semibold">Add Card to Wishlist</h3>
+                <button id="wishlist-modal-close" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            <div class="space-y-4">
+                <div>
+                    <label class="block text-sm font-medium mb-1">Set</label>
+                    <select id="wishlist-set-select" class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2">
+                        <option value="">Select a set...</option>
+                    </select>
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Card Name</label>
+                    <input type="text" id="wishlist-card-input" placeholder="Enter card name..." 
+                           class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2">
+                </div>
+                <div>
+                    <label class="block text-sm font-medium mb-1">Maximum Price (optional)</label>
+                    <input type="number" id="wishlist-price-input" placeholder="e.g., 10.00" step="0.01"
+                           class="w-full bg-gray-700 border border-gray-600 rounded px-3 py-2">
+                </div>
+                <div class="flex items-center">
+                    <input type="checkbox" id="wishlist-foil-checkbox" class="mr-2">
+                    <label for="wishlist-foil-checkbox" class="text-sm">Foil version</label>
+                </div>
+                <div class="flex gap-2 pt-4">
+                    <button id="wishlist-cancel-btn" class="flex-1 bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded">
+                        Cancel
+                    </button>
+                    <button id="wishlist-add-btn" class="flex-1 bg-blue-600 hover:bg-blue-700 px-4 py-2 rounded">
+                        Add to Wishlist
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Price Chart Modal -->
+    <div id="price-chart-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-6 w-full max-w-4xl mx-4 max-h-[90vh] overflow-y-auto">
+            <div class="flex justify-between items-center mb-4">
+                <div>
+                    <h3 class="text-xl font-bold" id="chart-card-name">Card Name</h3>
+                    <p class="text-sm text-gray-400" id="chart-card-details">Details</p>
+                </div>
+                <button id="close-chart-btn" class="text-gray-400 hover:text-white text-2xl">&times;</button>
+            </div>
+            
+            <!-- Chart Controls -->
+            <div class="mb-4 flex gap-2">
+                <button class="chart-timeframe-btn active bg-blue-600 text-white px-3 py-1 rounded text-sm" data-timeframe="1">1 Day</button>
+                <button class="chart-timeframe-btn bg-gray-700 text-gray-300 px-3 py-1 rounded text-sm" data-timeframe="2">2 Days</button>
+                <button class="chart-timeframe-btn bg-gray-700 text-gray-300 px-3 py-1 rounded text-sm" data-timeframe="7">1 Week</button>
+            </div>
+            
+            <!-- Chart Container -->
+            <div class="bg-gray-900 rounded-lg p-4 mb-4">
+                <canvas id="price-chart" width="800" height="400"></canvas>
+            </div>
+            
+            <!-- Chart Stats -->
+            <div id="chart-stats" class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm">
+                <!-- Stats will be populated here -->
+            </div>
+        </div>
+    </div>
+
+    <!-- Player Profile Modal -->
+    <div id="profile-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="rounded-lg p-6 w-full max-w-4xl mx-4 max-h-[90vh] overflow-y-auto" style="background-color: var(--bg-secondary); color: var(--text-primary);">
+            <div class="flex justify-between items-center mb-6">
+                <h3 class="text-2xl font-bold text-transparent bg-clip-text bg-gradient-to-r from-purple-400 to-pink-600">Player Profile</h3>
+                <button id="close-profile-btn" class="text-2xl" style="color: var(--text-muted);">&times;</button>
+            </div>
+            
+            <!-- Profile Header -->
+            <div class="rounded-lg p-6 mb-6" style="background: linear-gradient(to right, var(--accent-primary), var(--accent-secondary)); opacity: 0.8;">
+                <div class="flex flex-col md:flex-row items-center gap-6">
+                    <!-- Portrait -->
+                    <div class="flex-shrink-0 hidden">
+                        <div id="profile-portrait" class="w-24 h-24 rounded-full flex items-center justify-content-center text-4xl">
+                        👤
+                        </div>
+                    </div>
+                    
+                    <!-- Basic Info -->
+                    <div class="text-center md:text-left">
+                        <h4 id="profile-title" class="text-2xl font-bold text-yellow-400 mb-2">Rookie Trader</h4>
+                        <div class="grid grid-cols-2 gap-4 text-sm">
+                            <div>
+                                <div style="color: var(--text-muted);">Net Worth</div>
+                                <div class="text-xl font-bold text-green-400">$<span id="profile-networth">0.00</span></div>
+                            </div>
+                            <div>
+                                <div style="color: var(--text-muted);">Total Sales</div>
+                                <div class="text-xl font-bold text-blue-400"><span id="profile-sales-count">0</span></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- Stats Grid -->
+            <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+                <div class="profile-stat-card rounded-lg p-4 text-center">
+                    <div class="text-2xl mb-2">💰</div>
+                    <div class="text-sm" style="color: var(--text-muted);">Current Cash</div>
+                    <div class="text-lg font-bold text-green-400">$<span id="profile-cash">0.00</span></div>
+                </div>
+                
+                <div class="profile-stat-card rounded-lg p-4 text-center">
+                    <div class="text-2xl mb-2">🏆</div>
+                    <div class="text-sm" style="color: var(--text-muted);">Highest Sale</div>
+                    <div class="text-lg font-bold text-yellow-400">$<span id="profile-highest-sale">0.00</span></div>
+                </div>
+                
+                <div class="profile-stat-card rounded-lg p-4 text-center">
+                    <div class="text-2xl mb-2">📈</div>
+                    <div class="text-sm" style="color: var(--text-muted);">Total Earnings</div>
+                    <div class="text-lg font-bold text-purple-400">$<span id="profile-total-earnings">0.00</span></div>
+                </div>
+                
+                <div class="profile-stat-card rounded-lg p-4 text-center">
+                    <div class="text-2xl mb-2">💸</div>
+                    <div class="text-sm" style="color: var(--text-muted);">Total Spent</div>
+                    <div class="text-lg font-bold text-red-400">$<span id="profile-total-spent">0.00</span></div>
+                </div>
+            </div>
+            
+            <!-- Net Worth Chart -->
+            <div class="rounded-lg p-6 mb-6" style="background-color: var(--bg-tertiary);">
+                <div class="flex justify-between items-center mb-4">
+                    <h5 class="text-lg font-semibold flex items-center gap-2">
+                        <span>📊</span>
+                        Net Worth Over Time
+                    </h5>
+                    <div class="flex gap-2">
+                        <button class="chart-timeframe-btn px-3 py-1 rounded text-sm transition-colors active" data-range="24">24H</button>
+                        <button class="chart-timeframe-btn px-3 py-1 rounded text-sm transition-colors" data-range="168">7D</button>
+                        <button class="chart-timeframe-btn px-3 py-1 rounded text-sm transition-colors" data-range="720">30D</button>
+                        <button class="chart-timeframe-btn px-3 py-1 rounded text-sm transition-colors" data-range="all">All</button>
+                    </div>
+                </div>
+                <div class="rounded-lg p-4" style="background-color: var(--bg-primary);">
+                    <canvas id="networth-chart" width="800" height="300"></canvas>
+                </div>
+            </div>
+            
+            <!-- Theme Selector -->
+            <div class="theme-selector">
+                <h3 class="flex items-center gap-2">
+                    <span>🎨</span>
+                    Color Theme
+                </h3>
+                <div class="theme-grid">
+                    <div class="theme-option active" data-theme="default">
+                        <div class="theme-preview default"></div>
+                        Dark Mode
+                    </div>
+                    <div class="theme-option" data-theme="light">
+                        <div class="theme-preview light"></div>
+                        Light Mode
+                    </div>
+                    <div class="theme-option" data-theme="matrix">
+                        <div class="theme-preview matrix"></div>
+                        Matrix
+                    </div>
+                    <div class="theme-option" data-theme="outrun">
+                        <div class="theme-preview outrun"></div>
+                        Outrun
+                    </div>
+                    <div class="theme-option" data-theme="windows95">
+                        <div class="theme-preview windows95"></div>
+                        Windows 95
+                    </div>
+                    <div class="theme-option hidden" data-theme="cotton-candy">
+                        <div class="theme-preview cotton-candy"></div>
+                        Cotton Candy
+                    </div>
+                    <div class="theme-option" data-theme="sunset">
+                        <div class="theme-preview sunset"></div>
+                        Sunset
+                    </div>
+                    <div class="theme-option" data-theme="storm">
+                        <div class="theme-preview storm"></div>
+                        Storm
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sell Card Modal -->
+    <div id="sell-card-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="rounded-lg p-6 w-96 max-w-full mx-4" style="background-color: var(--bg-secondary); color: var(--text-primary);">
+            
+            <!-- Modal Header with Step Navigation -->
+            <div class="flex items-center justify-between mb-4">
+                <button id="modal-back-btn" class="p-2 rounded text-lg hidden" style="background-color: var(--bg-tertiary); color: var(--text-primary);">
+                    ←
+                </button>
+                <h3 class="text-xl font-bold">💰 Sell Card</h3>
+                <div class="w-10"></div>
+            </div>
+            
+            <!-- Card Info (always visible) -->
+            <div id="sell-card-info" class="mb-4">
+                <!-- Card info will be populated here -->
+            </div>
+            
+            <!-- Step 1: Sell Method Selection -->
+            <div id="step-1" class="modal-step">
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2">Choose Sell Method</label>
+                    <div class="space-y-2">
+                        <button class="sell-method-btn flex items-center p-3 rounded cursor-pointer w-full text-left" data-method="instant" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary);">
+                            <div class="flex-1">
+                                <div class="font-medium">⚡ Sell Instantly</div>
+                                <div class="text-xs text-gray-400">Sell immediately for current market price</div>
+                            </div>
+                        </button>
+                        <button class="sell-method-btn flex items-center p-3 rounded cursor-pointer w-full text-left" data-method="listing" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary);">
+                            <div class="flex-1">
+                                <div class="font-medium">📦 Create Listing</div>
+                                <div class="text-xs text-gray-400">Set custom price and wait for buyers</div>
+                            </div>
+                        </button>
+                        <button class="sell-method-btn flex items-center p-3 rounded cursor-pointer w-full text-left" data-method="auto-sell" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary);">
+                            <div class="flex-1">
+                                <div class="font-medium">🎯 Auto-Sell Order</div>
+                                <div class="text-xs text-gray-400">Automatically sell when price conditions are met</div>
+                            </div>
+                        </button>
+                    </div>
+                </div>
+                
+                <div class="flex gap-2">
+                    <button id="cancel-sell-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--bg-quaternary); color: var(--text-primary);">
+                        Cancel
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Step 2: Instant Sell Configuration -->
+            <div id="step-instant" class="modal-step hidden">
+                <div class="mb-4">
+                    <label for="sell-quantity" class="block text-sm font-medium mb-2">Quantity</label>
+                    <input type="number" id="sell-quantity" min="1" value="1" class="text-sm rounded-lg w-full p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                </div>
+                
+                <div class="mb-4">
+                    <label class="flex items-center">
+                        <input type="checkbox" id="sell-foil-only" class="mr-2">
+                        <span class="text-sm">Sell foil version only</span>
+                    </label>
+                </div>
+                
+                <div id="sale-preview" class="mb-4 p-3 rounded text-sm" style="background-color: var(--bg-tertiary);">
+                    <!-- Sale preview will be shown here -->
+                </div>
+                
+                <div class="flex gap-2">
+                    <button id="confirm-sell-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--success); color: var(--text-primary);">
+                        Sell Now
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Step 3: Create Listing Configuration -->
+            <div id="step-listing" class="modal-step hidden">
+                <div class="mb-4">
+                    <label for="sell-quantity" class="block text-sm font-medium mb-2">Quantity</label>
+                    <input type="number" id="sell-quantity-listing" min="1" value="1" class="text-sm rounded-lg w-full p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                </div>
+                
+                <div class="mb-4">
+                    <label for="sell-custom-price" class="block text-sm font-medium mb-2">List Price (per card)</label>
+                    <div class="relative">
+                        <span class="absolute left-3 top-2.5 text-sm">$</span>
+                        <input type="number" id="sell-custom-price" step="0.01" min="0.01" max="999.99" class="text-sm rounded-lg w-full p-2.5 pl-8" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);" placeholder="0.00">
+                    </div>
+                    <div id="price-guidance" class="text-xs text-gray-400 mt-1">
+                        <!-- Price guidance will be shown here -->
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="flex items-center">
+                        <input type="checkbox" id="sell-foil-only-listing" class="mr-2">
+                        <span class="text-sm">Sell foil version only</span>
+                    </label>
+                </div>
+                
+                <div id="listing-preview" class="mb-4 p-3 rounded text-sm" style="background-color: var(--bg-tertiary);">
+                    <!-- Listing preview will be shown here -->
+                </div>
+                
+                <div class="flex gap-2">
+                    <button id="confirm-listing-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--success); color: var(--text-primary);">
+                        Create Listing
+                    </button>
+                </div>
+            </div>
+            
+            <!-- Step 4: Auto-Sell Order Configuration -->
+            <div id="step-auto-sell" class="modal-step hidden">
+                <div class="mb-4">
+                    <label for="sell-quantity-auto" class="block text-sm font-medium mb-2">Quantity</label>
+                    <input type="number" id="sell-quantity-auto" min="1" value="1" class="text-sm rounded-lg w-full p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                </div>
+                
+                <div class="mb-4">
+                    <label class="block text-sm font-medium mb-2">Trigger Condition</label>
+                    <select id="sell-trigger-type" class="text-sm rounded-lg w-full p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                        <option value="price_above">Price rises above</option>
+                        <option value="price_below">Price drops below</option>
+                        <option value="percent_gain">Percentage gain</option>
+                        <option value="percent_loss">Percentage loss (stop-loss)</option>
+                    </select>
+                </div>
+                
+                <div class="mb-4">
+                    <label for="sell-trigger-value" class="block text-sm font-medium mb-2">Trigger Value</label>
+                    <div class="relative">
+                        <span id="sell-trigger-prefix" class="absolute left-3 top-2.5 text-sm">$</span>
+                        <input type="number" id="sell-trigger-value" step="0.01" min="0.01" class="text-sm rounded-lg w-full p-2.5 pl-8" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);" placeholder="0.00">
+                        <span id="sell-trigger-suffix" class="absolute right-3 top-2.5 text-sm"></span>
+                    </div>
+                    <div id="sell-trigger-hint" class="text-xs text-gray-400 mt-1">
+                        <!-- Hint text will appear here -->
+                    </div>
+                </div>
+                
+                <div class="mb-4">
+                    <label class="flex items-center">
+                        <input type="checkbox" id="sell-foil-only-auto" class="mr-2">
+                        <span class="text-sm">Sell foil version only</span>
+                    </label>
+                </div>
+                
+                <div id="auto-sell-preview" class="mb-4 p-3 rounded text-sm" style="background-color: var(--bg-tertiary);">
+                    <!-- Auto-sell preview will be shown here -->
+                </div>
+                
+                <div class="flex gap-2">
+                    <button id="confirm-auto-sell-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--success); color: var(--text-primary);">
+                        Create Order
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Buy Card Confirmation Modal -->
+    <div id="buy-card-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="rounded-lg p-6 w-96 max-w-full mx-4" style="background-color: var(--bg-secondary); color: var(--text-primary);">
+            <h3 class="text-xl font-bold mb-4">Buy Card</h3>
+            <div id="buy-card-info" class="mb-4">
+                <!-- Card info will be populated here -->
+            </div>
+            <div class="mb-4">
+                <label class="block text-sm font-medium mb-2">Purchase Details</label>
+                <div id="buy-quantity-display" class="text-sm rounded-lg w-full p-2.5" style="background-color: var(--bg-tertiary); border: 1px solid var(--border-primary); color: var(--text-primary);">
+                    <!-- Quantity info will be populated here -->
+                </div>
+            </div>
+            <div id="buy-preview" class="mb-4 p-3 rounded text-sm" style="background-color: var(--bg-tertiary);">
+                <!-- Purchase preview will be shown here -->
+            </div>
+            <div class="flex gap-2">
+                <button id="confirm-buy-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--success); color: var(--text-primary);">
+                    Buy
+                </button>
+                <button id="cancel-buy-btn" class="font-bold py-2 px-4 rounded flex-1" style="background-color: var(--bg-quaternary); color: var(--text-primary);">
+                    Cancel
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Card Lock Settings Modal -->
+    <div id="lock-settings-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="max-w-md w-full mx-4 rounded-lg shadow-xl" style="background-color: var(--bg-secondary); color: var(--text-primary);">
+            <div class="flex justify-between items-center p-6 border-b" style="border-color: var(--border-primary);">
+                <h2 class="text-xl font-semibold">🔒 Card Lock Settings</h2>
+                <button id="close-lock-settings-btn" class="text-gray-400 hover:text-white">&times;</button>
+            </div>
+            
+            <div class="p-6">
+                <p class="text-sm text-gray-400 mb-4">Configure automatic protection for your cards to prevent accidental sales.</p>
+                
+                <div class="space-y-4">
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="lock-keep-one" class="mr-2">
+                            <span>Keep 1 of each card</span>
+                        </label>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="lock-keep-foils" class="mr-2">
+                            <span>Keep all foil cards</span>
+                        </label>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="lock-keep-one-foil" class="mr-2">
+                            <span>Keep 1 foil of each card</span>
+                        </label>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="lock-keep-mythics" class="mr-2">
+                            <span>Keep all mythic cards</span>
+                        </label>
+                    </div>
+                    
+                    <div class="flex items-center justify-between">
+                        <label class="flex items-center">
+                            <input type="checkbox" id="lock-keep-rares" class="mr-2">
+                            <span>Keep all rare cards</span>
+                        </label>
+                    </div>
+                </div>
+            </div>
+            
+            <div class="flex gap-3 p-6 border-t" style="border-color: var(--border-primary);">
+                <button id="cancel-lock-settings-btn" class="flex-1 bg-gray-600 hover:bg-gray-700 px-4 py-2 rounded">
+                    Cancel
+                </button>
+                <button id="save-lock-settings-btn" class="flex-1 bg-yellow-600 hover:bg-yellow-700 px-4 py-2 rounded">
+                    Save Settings
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+
+    <!-- Achievement Notification -->
+    <div id="achievement-notification" class="fixed top-4 right-4 bg-gradient-to-r from-yellow-500 to-orange-500 text-white rounded-lg p-4 shadow-lg hidden z-50 animate-bounce">
+        <div class="flex items-center">
+            <span class="text-2xl mr-3">🏆</span>
+            <div>
+                <div class="font-bold">Achievement Unlocked!</div>
+                <div id="achievement-text" class="text-sm"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sell All Confirmation Modals -->
+    <!-- First Confirmation Modal -->
+    <div id="sell-all-confirm-modal" class="fixed inset-0 bg-black bg-opacity-75 hidden flex items-center justify-center z-50" style="backdrop-filter: blur(4px);">
+        <div class="bg-gray-800 rounded-lg p-6 max-w-md mx-4 shadow-2xl border border-red-500" style="background-color: var(--bg-secondary); border-color: #dc2626;">
+            <div class="text-center mb-6">
+                <div class="text-3xl mb-2">☢️</div>
+                <h3 class="text-xl font-bold text-red-400 mb-4">NUCLEAR WARNING</h3>
+                <div class="text-center space-y-3" style="color: var(--text-primary);">
+                    <p class="font-semibold">Are you absolutely sure you want to SELL ALL cards in your entire portfolio?</p>
+                    <p class="text-red-300">This will permanently remove ALL cards that are not locked from ALL sets in your collection!</p>
+                    <p class="font-bold text-red-400">You cannot undo this action!</p>
+                    <div class="bg-gray-900/50 rounded-lg p-4 mt-4 text-left space-y-1 text-sm" style="background-color: var(--bg-tertiary);">
+                        <div class="text-gray-400 text-xs mb-2">Offer for the whole lot</div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Spot value:</span>
+                            <span id="sell-all-spot" class="font-medium"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Market impact:</span>
+                            <span id="sell-all-impact" class="font-medium text-orange-400"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Trading fee (5%):</span>
+                            <span id="sell-all-projected-fee" class="font-medium text-red-400"></span>
+                        </div>
+                        <div class="flex justify-between border-t border-gray-600 pt-1">
+                            <span class="text-green-400 font-semibold">You receive:</span>
+                            <span id="sell-all-projected-net" class="font-semibold text-green-400"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex gap-3 justify-center">
+                <button id="sell-all-cancel-btn" class="px-6 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">
+                    Cancel
+                </button>
+                <button id="sell-all-confirm-btn" class="px-6 py-2 bg-red-600 hover:bg-red-700 text-white rounded-lg font-medium transition-colors" style="background-color: #dc2626 !important;">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Second Confirmation Modal -->
+    <div id="sell-all-second-confirm-modal" class="fixed inset-0 bg-black bg-opacity-75 hidden flex items-center justify-center z-50" style="backdrop-filter: blur(4px);">
+        <div class="bg-gray-800 rounded-lg p-6 max-w-md mx-4 shadow-2xl border border-yellow-500" style="background-color: var(--bg-secondary); border-color: #f59e0b;">
+            <div class="text-center mb-6">
+                <div class="text-3xl mb-2">🤔</div>
+                <h3 class="text-xl font-bold text-yellow-400 mb-4">Wait, are you SURE you're sure?</h3>
+                <div class="text-center space-y-3" style="color: var(--text-primary);">
+                    <p>This seems like a pretty drastic decision...</p>
+                    <p>Maybe take a moment to think about it?</p>
+                    <p class="font-semibold">Really sell your ENTIRE portfolio?</p>
+                </div>
+            </div>
+            <div class="flex gap-3 justify-center">
+                <button id="sell-all-second-cancel-btn" class="px-6 py-2 bg-gray-600 hover:bg-gray-700 text-white rounded-lg font-medium transition-colors">
+                    Cancel
+                </button>
+                <button id="sell-all-second-confirm-btn" class="px-6 py-2 bg-yellow-600 hover:bg-yellow-700 text-white rounded-lg font-medium transition-colors" style="background-color: #f59e0b !important;">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sell All Success Modal -->
+    <div id="sell-all-success-modal" class="fixed inset-0 bg-black bg-opacity-75 hidden flex items-center justify-center z-50" style="backdrop-filter: blur(4px);">
+        <div class="bg-gray-800 rounded-lg p-6 max-w-lg mx-4 shadow-2xl border border-green-500" style="background-color: var(--bg-secondary); border-color: #10b981;">
+            <div class="text-center mb-6">
+                <div class="text-4xl mb-2">💰</div>
+                <h3 class="text-2xl font-bold text-green-400 mb-4">PORTFOLIO LIQUIDATED!</h3>
+                <div class="text-center space-y-2" style="color: var(--text-primary);">
+                    <p id="success-message" class="font-semibold"></p>
+                    <div class="bg-gray-900/50 rounded-lg p-4 mt-4 text-left space-y-1" style="background-color: var(--bg-tertiary);">
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Gross Value:</span>
+                            <span id="success-gross" class="font-medium"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Market Impact:</span>
+                            <span id="success-impact" class="font-medium text-orange-400"></span>
+                        </div>
+                        <div class="flex justify-between">
+                            <span class="text-gray-400">Trading Fee:</span>
+                            <span id="success-fee" class="font-medium"></span>
+                        </div>
+                        <div class="flex justify-between border-t border-gray-600 pt-1">
+                            <span class="text-green-400 font-semibold">Net Proceeds:</span>
+                            <span id="success-net" class="font-semibold text-green-400"></span>
+                        </div>
+                        <div class="flex justify-between border-t border-gray-600 pt-1">
+                            <span class="text-blue-400 font-semibold">New Wallet Balance:</span>
+                            <span id="success-wallet" class="font-semibold text-blue-400"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+            <div class="flex justify-center">
+                <button id="sell-all-success-ok-btn" class="px-8 py-2 bg-green-600 hover:bg-green-700 text-white rounded-lg font-medium transition-colors" style="background-color: #10b981 !important;">
+                    OK
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Sell Order Modal -->
+    <div id="sell-order-modal" class="fixed inset-0 bg-black bg-opacity-50 hidden flex items-center justify-center z-50">
+        <div class="bg-gray-800 rounded-lg p-6 w-full max-w-lg mx-4" style="background-color: var(--bg-secondary);">
+            <h3 class="text-xl font-bold mb-4" style="color: var(--text-primary);">⚡ Create Auto-Sell Order</h3>
+            
+            <div id="sell-order-card-info" class="mb-4">
+                <!-- Card info will be populated here -->
+            </div>
+            
+            <div class="space-y-4">
+                <!-- Card Type Selection -->
+                <div>
+                    <label class="block text-sm font-medium mb-2" style="color: var(--text-primary);">Card Type:</label>
+                    <div class="flex gap-4">
+                        <label class="flex items-center">
+                            <input type="radio" name="sell-order-type" value="regular" id="sell-order-regular" checked class="mr-2">
+                            <span style="color: var(--text-primary);">Regular</span>
+                        </label>
+                        <label class="flex items-center">
+                            <input type="radio" name="sell-order-type" value="foil" id="sell-order-foil" class="mr-2">
+                            <span style="color: var(--text-primary);">Foil ⭐</span>
+                        </label>
+                    </div>
+                </div>
+                
+                <!-- Quantity -->
+                <div>
+                    <label for="sell-order-quantity" class="block text-sm font-medium mb-2" style="color: var(--text-primary);">Quantity:</label>
+                    <input type="number" id="sell-order-quantity" min="1" value="1" 
+                           class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                </div>
+                
+                <!-- Trigger Type -->
+                <div>
+                    <label class="block text-sm font-medium mb-2" style="color: var(--text-primary);">Trigger Condition:</label>
+                    <select id="sell-order-trigger-type" class="w-full px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                        <option value="price_above">Price rises above</option>
+                        <option value="price_below">Price drops below</option>
+                        <option value="percent_gain">Percentage gain</option>
+                        <option value="percent_loss">Percentage loss (stop-loss)</option>
+                    </select>
+                </div>
+                
+                <!-- Trigger Value -->
+                <div>
+                    <label for="sell-order-trigger-value" class="block text-sm font-medium mb-2" style="color: var(--text-primary);">Trigger Value:</label>
+                    <div class="flex items-center gap-2">
+                        <span id="sell-order-prefix" class="text-gray-400">$</span>
+                        <input type="number" id="sell-order-trigger-value" step="0.01" min="0.01" 
+                               class="flex-1 px-3 py-2 bg-gray-700 border border-gray-600 rounded-lg text-white">
+                        <span id="sell-order-suffix" class="text-gray-400"></span>
+                    </div>
+                    <div id="sell-order-hint" class="text-xs text-gray-500 mt-1">
+                        <!-- Hint text will appear here -->
+                    </div>
+                </div>
+                
+                <!-- Preview -->
+                <div id="sell-order-preview" class="bg-gray-700 rounded-lg p-3 hidden">
+                    <h5 class="font-medium mb-2 text-purple-400">Order Preview:</h5>
+                    <p id="sell-order-description" class="text-sm" style="color: var(--text-primary);"></p>
+                </div>
+            </div>
+            
+            <div class="flex gap-3 mt-6">
+                <button id="sell-order-cancel-btn" class="flex-1 px-4 py-2 bg-gray-600 hover:bg-gray-700 rounded-lg transition-colors" style="color: var(--text-primary);">
+                    Cancel
+                </button>
+                <button id="sell-order-create-btn" class="flex-1 px-4 py-2 bg-purple-600 hover:bg-purple-700 text-white rounded-lg transition-colors">
+                    Create Order
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- Load JavaScript modules -->
+    <script src="src/js/data.js"></script>
+    <script src="src/js/storage.js"></script>
+    <script src="src/js/customSets.js"></script>
+    <script src="src/js/glyphArt.js"></script>
+    <script src="src/js/market.js"></script>
+    <script src="src/js/game.js"></script>
+    <script src="src/js/ui.js"></script>
+    <script src="src/js/creator-ui.js"></script>
+    <script src="src/js/app.js"></script>
+    
+    <script src="src/js/wishlist-modal.js"></script>
+</body>
+</html>

@@ -24,6 +24,7 @@ Browser-based minigames platform for KPMG newsletter engagement. Staff authentic
 | Field Goal at the 'G | Gridiron field goal kicking at the MCG (October 2026 edition) |
 | Ghosts on Mute | Mute the haunted mics, leave the presenter alone (Spooktober 2026 edition) |
 | Gate Change | Send travellers to the right gate as the board changes (Travel Edition, November 2026 issue) |
+| 2026 Wrapped: Top 5 Draft | Put the newsletter's year in order, pack by pack, on the beat (2026 Wrapped, December 2026 issue) |
 
 ### Quick Start
 

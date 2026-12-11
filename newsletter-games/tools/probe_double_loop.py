@@ -47,6 +47,7 @@ CANVAS_GAMES = [
     "field-goal",
     "ghosts-on-mute",
     "gate-change",
+    "top-5-draft",
 ]
 DOM_GAMES = ["deal-spell", "merger-match"]
 

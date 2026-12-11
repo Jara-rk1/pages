@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>2026 Wrapped: Top 5 Draft | KPMG Minigames</title>
+    <!--
+      Vendored, self-hosted, never a CDN (plan section 5, components plan 2026-12-07-wrapped-components.md):
+        GSAP 3.15.0 core, SplitText (MorphSVG and Flip are vendored but not loaded here): https://unpkg.com/gsap@3.15.0/dist/ (core copied from the
+          uptake repo's vendor/gsap@3.15.0), GSAP Standard No Charge licence (../../assets/vendor/gsap@3.15.0/LICENSE-gsap-standard-2025-05-30.txt)
+          gsap.min.js            sha256 92bb9a96476f983d212a2bc4f54c889039c1696dd4461d40a736860938570fbb
+          SplitText.min.js       sha256 419f7027a5f086a12cb7988736d8fdd3a6ed2200229661de25b6628ca7ced344
+      Ported and tailored (originals untouched beside their LICENSE; the tailored code is marked where it lands here and in game.js):
+        Card flip: desandro/3dtransforms@6f4c7fbcdb584a8e7c4d5a879e4cc41844eae1ca card-flip.md (https://3dtransforms.desandro.com/card-flip),
+          example code MIT, (c) David DeSandro (../../assets/vendor/3dtransforms@6f4c7fb/LICENSE-desandro.mit-license.org.html)
+          card-flip.md sha256 9462cf5a9494fe862ac73dc5b82a3ef720affc0036b5dc0787270eddad64b58d
+        Pack tear: shorres/CardpackSim@cb0d392c5029 src/js/ui.js setupPackTearing, src/css/styles.css .pack-art*, index.html pack-art markup
+          (https://github.com/shorres/CardpackSim), MIT (../../assets/vendor/cardpacksim@cb0d392/LICENSE)
+          ui.js sha256 8c718e7b1cbe08852857dbd7fdc0343d19538214ea4a4f8f5ec097fd787340db
+          styles.css sha256 3c2af89356493e4368dd6890adf572328eb3442e64bcb22b7d5acb5f3b0f88a4
+        Deck stack and deal: deck-of-cards/deck-of-cards@54f2c4787ea51bb43656e51a3bbbd524f248e21b lib/card.js (stack offsets, animateTo),
+          lib/modules/intro.js, lib/modules/poker.js, lib/ease.js (https://github.com/deck-of-cards/deck-of-cards), MIT part of the
+          dual licence, no card graphics used (../../assets/vendor/deck-of-cards@54f2c47/LICENSE)
+          card.js sha256 89ffe5879ae4a7398b92f46d94fb2fb70d877f622d16abf38ca04274742388b5
+          intro.js sha256 eac6e777c36549525e87b38820b6b3d28ec4980e1253b51bab776156ec0c7056
+          poker.js sha256 d456175778ec730e979c3adb330e521e61dcc2cac2a546e1537918c91c020576
+        Archivo (variable, wdth 62-125, wght 100-900), Omnibus-Type, SIL OFL 1.1 (../../assets/fonts/Archivo-OFL.txt):
+          original ../../assets/vendor/archivo/Archivo[wdth,wght].ttf sha256 0e094a7d3c7c4c25cf1310c4b30014f1dae9332220b1c2c88f4fa996f0b05053
+          subset ../../assets/fonts/Archivo-subset.woff2 (wght 450-900, wdth 62-125, ASCII + U+00D7 + U+2019, fontTools 4.68.0)
+          sha256 8bdab1e64152cec4b20c2daa56c7eae317bcb839e81760d2ab57c88a8b9083bb
+      PALETTE: [PLACEHOLDER: 2026 Wrapped study values until the December issue is designed (plan D9)]. Not KPMG
+      branded (ruling 2026-10-13): brand_validator flags these hexes and that is expected. Text pairs, WCAG 2.x,
+      measured in the decision file internal/newsletter/decisions/2026-12-08-top-5-draft-palette-and-type.md.
+    -->
+    <style>
+        @font-face {
+            font-family: 'Archivo';
+            src: url('../../assets/fonts/Archivo-subset.woff2') format('woff2');
+            font-weight: 450 900; font-stretch: 62% 125%; font-style: normal; font-display: swap;
+        }
+        /* --key animates between packs (registered so it interpolates); --out and --io are the motion curves */
+        @property --key { syntax: '<color>'; inherits: true; initial-value: #968EF1; }
+        :root { --ground: #1C1C1C; --face: #242424; --white: #FFFFFF; --muted: #B3B3B3; --dim: #8C8C8C; --rule: #3A3A3A; --pill: #1C1C1CD9;
+            --out: cubic-bezier(0.23, 1, 0.32, 1); --io: cubic-bezier(0.77, 0, 0.175, 1); }
+        .k-lilac { --key: #968EF1; }
+        .k-coral { --key: #EB7D81; }
+        .k-lime { --key: #C9F56C; }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        ::selection { background: #968EF1; color: #1C1C1C; }
+        body {
+            background: var(--ground); color: var(--white);
+            font-family: 'Archivo', Arial, Helvetica, sans-serif;
+            display: flex; flex-direction: column; align-items: center;
+            height: 100dvh; overflow: hidden;
+        }
+        .game-header { width: 100%; padding: 4px 8px; display: flex; align-items: center; gap: 8px; }
+        .game-header a, .game-header .mute-btn {
+            color: var(--white); text-decoration: none; min-width: 44px; min-height: 44px; display: inline-flex;
+            align-items: center; justify-content: center; border-radius: 999px; background: transparent; border: 0; cursor: pointer; padding: 0;
+            transition: background-color 150ms ease, transform 120ms var(--out);
+        }
+        .game-header a:active, .game-header .mute-btn:active { transform: scale(0.94); }
+        .game-header .mute-btn { margin-left: auto; }
+        .game-header h1 {
+            font: 700 12px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.04em; text-transform: uppercase;
+            background: var(--pill); border: 1px solid var(--rule); border-radius: 999px; padding: 7px 12px;
+        }
+        @media (hover: hover) and (pointer: fine) {
+            .game-header a:hover, .game-header .mute-btn:hover { background: #2C2C2C; }
+        }
+        .game-header a:focus-visible, .game-header .mute-btn:focus-visible { outline: 2px solid var(--white); outline-offset: 2px; }
+        #game-container {
+            position: relative; width: 100%; max-width: 1600px;
+            flex: 1; min-height: 0; display: flex; justify-content: center; align-items: flex-start;
+        }
+        /* the art fades into the page at the canvas edges instead of stopping on a hard line */
+        #game-canvas { display: block; touch-action: none;
+            -webkit-mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 28px), transparent), linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+            -webkit-mask-composite: source-in;
+            mask-image: linear-gradient(to bottom, transparent, #000 20px, #000 calc(100% - 28px), transparent), linear-gradient(to right, transparent, #000 16px, #000 calc(100% - 16px), transparent);
+            mask-composite: intersect; }
+        .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+        /* DOM layer over the canvas: 400 x 760 logical, scaled with the canvas, never takes a pointer (the engine reads
+           taps off the canvas; game.js maps them to these same slots) */
+        #t5 { position: absolute; left: 0; top: 0; width: 400px; height: 760px; transform-origin: 0 0; pointer-events: none; z-index: 5;
+            visibility: hidden; transition: --key 500ms ease; }
+        #t5.on { visibility: visible; }
+        #t5.paused { visibility: hidden; }
+        .abs { position: absolute; }
+        .eyebrow { font: 450 11px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+
+        .hud { left: 12px; right: 12px; top: 8px; display: flex; justify-content: space-between; align-items: flex-start; }
+        .hud > div { background: var(--pill); border-radius: 14px; padding: 7px 12px 8px; position: relative; }
+        .hud .ch { font: 900 18px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: var(--key); margin-top: 3px; }
+        .hud .score { font: 900 24px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: var(--key); text-align: right; line-height: 1; font-variant-numeric: tabular-nums; }
+        .hud .sub { font: 450 11px 'Archivo', Arial, sans-serif; color: var(--muted); text-align: right; margin-top: 4px; }
+        .hud .plus { position: absolute; right: 0; top: 56px; padding: 3px 9px; border-radius: 999px; background: var(--pill); font: 900 13px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: var(--white); opacity: 0; }   /* over the arcs: white on the pill's worst case */
+
+        /* stack, card and pack share the slot; the pack sits above them so the cards rise out of it */
+        .slot { left: 100px; top: 80px; width: 200px; height: 268px; }
+        /* deck-of-cards lib/card.js: each card under the top one sits up and left by z = depth / 4 px; tailored to 3 px a
+           card so eight cards read as a pile. Edges only: the faces are hidden under the top card */
+        .stack { isolation: isolate; clip-path: inset(-40px -40px 0 -40px); }   /* backs stay under the card and the pack; cut at the pack's bottom so they rise out of it */
+        .stack i { position: absolute; inset: 0; border-radius: 16px; border: 3px solid color-mix(in srgb, var(--key) 55%, var(--ground)); box-shadow: 0 0 0 1px var(--ground);
+            background: radial-gradient(circle, color-mix(in srgb, var(--key) 30%, transparent) 1.5px, transparent 2px) 0 0 / 12px 12px, var(--face); will-change: transform, opacity; }   /* a ground hairline parts each back from the next */
+        /* 3dtransforms card-flip: .scene (perspective) > .card (preserve-3d, transition) > .card__face (backface hidden),
+           back face turned 180deg, .is-flipped turns the card. Tailored: 600px perspective to 900px (a taller card),
+           1s to 450ms on the strong ease-out (it answers a tap), the key border moves onto each face so it turns too */
+        .card { perspective: 900px; will-change: transform, opacity; }
+        .card .flip { width: 100%; height: 100%; position: relative; transition: transform 450ms var(--out); transform-style: preserve-3d; }
+        .card .flip.is-flipped { transform: rotateY(180deg); }
+        .card .face { position: absolute; inset: 0; border-radius: 16px; border: 3px solid var(--key); background: var(--face); padding: 11px 13px; overflow: hidden;
+            -webkit-backface-visibility: hidden; backface-visibility: hidden; transition: border-color 150ms ease, opacity 200ms ease; }
+        .card .face.back { transform: rotateY(180deg); }
+        .card.snap .flip, .card.snap .face { transition: none; }
+        .card.wrong .face.back { border-color: #5A5A5A; }
+        /* reduced motion: the faces cross-fade in place, nothing turns */
+        #t5.rm .card .flip, #t5.rm .card .flip.is-flipped, #t5.rm .card .face.back { transform: none; }
+        #t5.rm .card .face.back, #t5.rm .card .flip.is-flipped .face.front { opacity: 0; }
+        #t5.rm .card .flip.is-flipped .face.back { opacity: 1; }
+        .card .yr { font: 450 11px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.08em; color: var(--muted); }
+        .card .tag { position: absolute; right: 12px; top: 11px; font: 800 12px 'Archivo', Arial, sans-serif; font-stretch: 62%; letter-spacing: 0.06em;
+            color: #1C1C1C; background: var(--key); border-radius: 6px; padding: 3px 6px; font-variant-numeric: tabular-nums; }
+        .card .nm { font: 800 28px/27px 'Archivo', Arial, sans-serif; font-stretch: 62%; text-transform: uppercase; color: var(--white);
+            margin-top: 14px; height: 81px; display: flex; align-items: flex-end; }
+        .card .ans { position: relative; height: 92px; margin-top: 4px; overflow: hidden; }
+        .card .ans > div { position: absolute; left: 0; right: 0; top: 0; height: 92px; display: flex; align-items: center; color: var(--key); }
+        .card .q { font: 900 96px/1 'Archivo', Arial, sans-serif; font-stretch: 100%; }
+        .card .mo { font: 900 46px/1 'Archivo', Arial, sans-serif; font-stretch: 62%; text-transform: uppercase; }
+        .card .ask { position: absolute; left: 16px; right: 16px; bottom: 14px; height: 24px; display: flex; align-items: center;
+            font: 450 13px 'Archivo', Arial, sans-serif; color: var(--muted); }
+        .card .vd { position: absolute; left: 14px; bottom: 13px; height: 24px; padding: 0 10px; border-radius: 999px; display: flex; align-items: center;
+            font: 800 11px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.05em; visibility: hidden; }
+        .card .vd.right { background: var(--key); color: #1C1C1C; }
+        .card .vd.wrong { background: var(--rule); color: var(--white); }
+
+        /* CardpackSim .pack-art: three full-size layers, back (opened, z1), front (sealed, z2, clip-path inset 0) and the
+           tear-off (z3, clip-path inset(0 100% 0 0)). Tailored: the front and the tear-off are clipped to the top strip
+           (the rest of the pack is the same on every layer), the back's top is torn, the foil sheen lines up on all three */
+        .pack { will-change: transform, opacity; }
+        .pack .pa { position: absolute; inset: 0; border-radius: 16px; background: linear-gradient(160deg, #FFFFFF59, #FFFFFF00 60%), var(--key); color: #1C1C1C; }   /* foil sheen; text sits on the key */
+        .pack .pa.back { padding: 66px 18px 16px;
+            clip-path: polygon(0 40px, 20px 45px, 40px 37px, 60px 44px, 80px 38px, 100px 43px, 120px 36px, 140px 44px, 160px 37px, 180px 45px, 200px 39px, 200px 100%, 0 100%); }
+        .pack .pa.front { clip-path: inset(0 0 216px 0); }
+        .pack .pa.tear { clip-path: inset(0 100% 216px 0); transform-origin: 50% 26px; }
+        .pack .pa.front::after, .pack .pa.tear::after { content: ''; position: absolute; left: 12px; right: 12px; top: 40px; border-top: 2px dashed #1C1C1C59; }   /* tear here */
+        .pack .eyebrow { color: #1C1C1C; }
+        .pack .big { font: 900 30px/30px 'Archivo', Arial, sans-serif; font-stretch: 125%; margin-top: 44px; }
+        .pack .sm { font: 700 13px 'Archivo', Arial, sans-serif; font-stretch: 125%; margin-top: 10px; letter-spacing: 0.04em; }
+
+        .panel { left: 24px; width: 352px; top: 80px; text-align: left; padding: 16px 18px 18px; background: var(--pill); border-radius: 16px; }   /* over the top arcs: text measured on the pill's worst case */
+        .panel .big { font: 900 26px/30px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: var(--white); margin-top: 8px; }
+        .panel .num { font: 900 72px/1 'Archivo', Arial, sans-serif; font-stretch: 90%; color: var(--key); margin-top: 12px; font-variant-numeric: tabular-nums; }
+        .panel .body { font: 450 14px/20px 'Archivo', Arial, sans-serif; color: var(--muted); margin-top: 6px; }
+
+        /* the beat: the current pip drains one step per beat */
+        .pips { left: 20px; right: 20px; top: 362px; display: flex; gap: 4px; }
+        .pips i { flex: 1; height: 4px; border-radius: 2px; background: var(--rule); position: relative; overflow: hidden; }
+        .pips i.done { background: var(--key); opacity: 0.45; }
+        .pips i b { position: absolute; inset: 0; background: var(--white); transform-origin: 0 50%; transform: scaleX(0); transition: transform 120ms ease-out; }
+        .hint { left: 20px; width: 268px; top: 378px; height: 36px; display: flex; align-items: center; font: 450 13px/17px 'Archivo', Arial, sans-serif; color: var(--white); }
+        .hint b { color: var(--key); font-weight: 700; }
+        .pass { left: 296px; top: 378px; width: 88px; height: 36px; border-radius: 999px; border: 2px solid var(--white); display: grid; place-items: center;
+            font: 900 13px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.08em; color: var(--white); background: var(--ground);
+            transition: transform 140ms var(--out), opacity 200ms ease, background-color 150ms ease; }
+        .pass.off { opacity: 0.3; }
+        .pass.press { transform: scale(0.94); background: #2C2C2C; }
+        .pass.hot { background: #2C2C2C; }
+
+        /* rows: the 2026 timeline, January at the top. Solid ground: row text measured on it */
+        .rows { left: 16px; right: 16px; top: 428px; background: var(--ground); border-radius: 12px; }
+        .row { height: 56px; display: flex; align-items: center; padding: 0 12px 0 14px; position: relative; border-top: 1px solid var(--rule);
+            transition: background-color 160ms ease; }
+        .row:first-child { border-top-color: transparent; }
+        .row::before { content: ''; position: absolute; inset: 6px 0; border-radius: 10px; border: 1px dashed #5A5A5A; opacity: 0; transition: opacity 200ms ease, border-color 150ms ease; }
+        .row .rk { width: 30px; flex: none; font: 900 22px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: var(--key); }
+        .row .nm { flex: 1; min-width: 0; font: 900 15px 'Archivo', Arial, sans-serif; color: var(--key); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .row .mo { flex: none; margin-left: 8px; height: 24px; padding: 0 9px; border-radius: 999px; display: flex; align-items: center;
+            font: 800 12px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.04em; text-transform: uppercase; background: var(--key); color: #1C1C1C; }
+        .row .in { display: flex; align-items: center; flex: 1; min-width: 0; }
+        .row.open::before { opacity: 1; }
+        .row.open .rk, .row.open .nm { color: var(--dim); }
+        .row.open .nm { font: 450 14px 'Archivo', Arial, sans-serif; }
+        .row.open .mo, .row.empty .mo { display: none; }
+        .row.empty .rk, .row.empty .nm { color: var(--dim); }
+        .row.empty .nm { font: 450 14px 'Archivo', Arial, sans-serif; }
+        .row.burned .rk, .row.burned .nm { color: var(--dim); }
+        .row.burned .nm { text-decoration: line-through; text-decoration-thickness: 2px; font-weight: 700; }
+        .row.burned .mo { background: transparent; color: var(--dim); border: 1px solid var(--rule); }
+        .row.hot { background: #262626; }
+        .row.hot::before { border-color: var(--white); }
+        .row.hot .rk, .row.hot .nm { color: var(--white); }
+        .row.press { background: #303030; }
+
+        /* overlays (instructions, game over): the engine writes inline styles, hence !important */
+        .game-over-overlay {
+            display: none; position: absolute; inset: 0;
+            background: #1C1C1C !important; color: #FFFFFF !important; font-family: 'Archivo', Arial, sans-serif !important;
+            flex-direction: column; align-items: center; justify-content: safe center;
+            gap: 0; z-index: 10; padding: 20px 20px 12px; text-align: center; overflow-y: auto;
+        }
+        .game-over-overlay.active { display: flex; }
+        .game-over-overlay > div:first-of-type:not(.t5-recap) { font: 900 26px 'Archivo', Arial, sans-serif !important; font-stretch: 125% !important; letter-spacing: 0 !important; color: #968EF1 !important; margin-bottom: 14px !important; }
+        .game-over-overlay > div[style*="11px"] { font: 450 11px 'Archivo', Arial, sans-serif !important; font-stretch: 125% !important; letter-spacing: 0.08em !important; color: #B3B3B3 !important; opacity: 1 !important; }
+        .game-over-overlay > div[style*="15px"], .game-over-overlay > div[style*="14px"] { font-family: 'Archivo', Arial, sans-serif !important; opacity: 1 !important; line-height: 1.4 !important; max-width: 340px; }
+        .game-over-overlay > div[style*="italic"] { font: 450 13px/1.4 'Archivo', Arial, sans-serif !important; opacity: 1 !important; color: #B3B3B3 !important; }
+        .game-over-overlay button {
+            background: #968EF1 !important; color: #1C1C1C !important; border: 2px solid #968EF1 !important;
+            font: 900 15px 'Archivo', Arial, sans-serif !important; font-stretch: 125% !important; letter-spacing: 0.06em !important;
+            border-radius: 999px !important; padding: 13px 34px !important;
+        }
+        .game-over-overlay > button:only-of-type { position: sticky; bottom: 4px; flex: none; box-shadow: 0 -6px 10px 4px #1C1C1C; }
+        .game-over-overlay button + button { background: transparent !important; color: #FFFFFF !important; border-color: #FFFFFF !important; }
+        .game-over-overlay button:focus-visible { outline: 3px solid #FFFFFF; outline-offset: 3px; }
+        .game-over-overlay > div:not(.t5-recap) { font-family: 'Archivo', Arial, sans-serif !important; }
+
+        /* recap: the year, wrapped. One colour block per pack */
+        .t5-recap { width: 100%; max-width: 360px; text-align: left; margin-bottom: 14px; }
+        .t5-recap .eyebrow { margin-bottom: 6px; }
+        .t5-recap .hero { font: 900 64px/1 'Archivo', Arial, sans-serif; font-stretch: 90%; color: #968EF1; font-variant-numeric: tabular-nums; }
+        .t5-recap .of { font: 450 14px/20px 'Archivo', Arial, sans-serif; color: #FFFFFF; margin-top: 6px; }
+        .t5-recap .rank { font: 900 26px/30px 'Archivo', Arial, sans-serif; font-stretch: 125%; color: #FFFFFF; margin-top: 10px; }
+        .t5-recap .line { font: 450 14px/20px 'Archivo', Arial, sans-serif; color: #B3B3B3; margin-top: 2px; }
+        .t5-recap .packs { margin-top: 14px; display: grid; gap: 8px; }
+        .t5-recap .pk { border-radius: 12px; overflow: hidden; background: #242424; }
+        .t5-recap .pk .h { display: flex; justify-content: space-between; align-items: center; padding: 6px 12px; background: var(--key); color: #1C1C1C;
+            font: 900 13px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.02em; }
+        .t5-recap .pk ol { list-style: none; padding: 5px 12px 7px; }
+        .t5-recap .pk li { display: flex; align-items: center; gap: 8px; font: 450 13px/19px 'Archivo', Arial, sans-serif; color: #FFFFFF; }
+        .t5-recap .pk li .m { width: 74px; flex: none; white-space: nowrap; font: 800 11px 'Archivo', Arial, sans-serif; font-stretch: 125%; letter-spacing: 0.04em; text-transform: uppercase; color: var(--key); }
+        .t5-recap .pk li .n { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .t5-recap .pk li.no, .t5-recap .pk li.no .m { color: #8C8C8C; }
+        .t5-recap .pk li.no .n { text-decoration: line-through; }
+        .t5-recap .pk li.empty { color: #8C8C8C; }
+
+        @media (prefers-reduced-motion: reduce) {
+            /* still dynamic: the engine's overlay entrances and START scale become fades (nothing travels) */
+            .game-over-overlay > *, .game-over-overlay button { transform: none !important; }
+            .game-over-overlay button { transition: filter 0.15s ease !important; }
+            .game-over-overlay button:hover { filter: brightness(1.08); }
+            .pass.press, .game-header a:active, .game-header .mute-btn:active { transform: none; }
+        }
+    </style>
+</head>
+<body>
+    <div class="game-header">
+        <a href="../../" title="Back to hub" aria-label="Back to hub">
+            <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </a>
+        <h1>2026 Wrapped: Top 5 Draft</h1>
+        <button class="mute-btn" id="mute-toggle" type="button" aria-label="Sound" title="Sound on / off"></button>
+    </div>
+    <div id="game-container">
+        <canvas id="game-canvas" aria-label="Top 5 Draft game: a card from 2026, a five-row timeline and a pass button"></canvas>
+        <div id="t5" class="k-lilac">
+            <div class="abs hud">
+                <div><div class="eyebrow" id="t5-pk">Pack 1 of 3</div><div class="ch" id="t5-ch">The issues</div></div>
+                <div><div class="score" id="t5-score">0</div><div class="sub" id="t5-sub">of 3,000</div><div class="plus" id="t5-plus">+200</div></div>
+            </div>
+            <div class="abs slot stack" id="t5-stack"></div>
+            <div class="abs slot card" id="t5-card"><div class="flip" id="t5-flip">
+                <div class="face front">
+                    <div class="yr">2026</div><div class="tag" id="t5-tag">1/8</div>
+                    <div class="nm" id="t5-nm"></div>
+                    <div class="ans"><div class="q">?</div></div>
+                    <div class="ask" id="t5-ask"></div>
+                </div>
+                <div class="face back">
+                    <div class="yr">2026</div><div class="tag" id="t5-tag2">1/8</div>
+                    <div class="nm" id="t5-nm2"></div>
+                    <div class="ans"><div class="mo" id="t5-mo"></div></div>
+                    <div class="vd" id="t5-vd"></div>
+                </div>
+            </div></div>
+            <div class="abs slot pack" id="t5-pack">
+                <div class="pa back"><div class="eyebrow" id="t5-kpe">Pack 1 of 3</div><div class="big" id="t5-kpb">The issues</div><div class="sm" id="t5-kpt">8 moments</div></div>
+                <div class="pa front" id="t5-pfront"></div>
+                <div class="pa tear" id="t5-ptear"></div>
+            </div>
+            <div class="abs panel" id="t5-panel"><div class="eyebrow" id="t5-pe"></div><div class="big" id="t5-pb"></div><div class="num" id="t5-pn"></div><div class="body" id="t5-pt"></div></div>
+            <div class="abs pips" id="t5-pips"></div>
+            <div class="abs hint" id="t5-hint"></div>
+            <div class="abs pass" id="t5-pass">PASS</div>
+            <div class="abs rows" id="t5-rows"></div>
+        </div>
+        <div class="sr" id="t5-say" aria-live="polite"></div>
+    </div>
+    <script src="../../assets/game-engine.js"></script>
+    <script src="../../assets/vendor/gsap@3.15.0/gsap.min.js"></script>
+    <script src="../../assets/vendor/gsap@3.15.0/SplitText.min.js"></script>
+    <!-- ponytail: borrows the shootout's synthesised kit (tick, whistle), as field-goal, ghosts-on-mute and gate-change do -->
+    <script src="../penalty-pressure/audio.js"></script>
+    <script src="model.js"></script>
+    <script src="art.js"></script>
+    <script src="game.js"></script>
+    <script>
+        /* Mute toggle, opt-in audio. The first click also unlocks the AudioContext. */
+        (function () {
+            var btn = document.getElementById('mute-toggle');
+            if (!btn) return;
+            var SPEAKER = '<path d="M4 9.5h3.5L12 5.5v13l-4.5-4H4z" fill="currentColor"/>';
+            var ON = SPEAKER + '<path d="M15.5 9a4 4 0 0 1 0 6M18 6.5a7.5 7.5 0 0 1 0 11" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>';
+            var OFF = SPEAKER + '<path d="M16 9.5l5 5M21 9.5l-5 5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/>';
+            function sync() {
+                var on = window.PPAudio && !window.PPAudio.isMuted();
+                btn.innerHTML = '<svg width="24" height="24" viewBox="0 0 24 24" aria-hidden="true">' + (on ? ON : OFF) + '</svg>';
+                btn.setAttribute('aria-pressed', on ? 'true' : 'false');
+            }
+            btn.addEventListener('click', function () {
+                if (window.PPAudio) { window.PPAudio.unlock(); window.PPAudio.toggle(); }
+                sync();
+            });
+            sync();
+        })();
+    </script>
+</body>
+</html>
